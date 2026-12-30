@@ -215,7 +215,13 @@ world.addEventListener('click', e => {
   if (hot) return go(hot.dataset.spot);
   walk((e.clientX - camX) / scale, (e.clientY - camY) / scale);
 });
-world.addEventListener('pointerover', e => { const hot = e.target.closest('.hot'); const id = hot ? hot.dataset.spot : null; if (id !== hover) { hover = id; showTip(); } });
+// Touch: keep a finger down and the character follows it.
+let dragAt = 0;
+world.addEventListener('pointermove', e => {
+  if (e.pointerType === 'mouse' || !e.buttons || e.timeStamp - dragAt < 140) return;
+  dragAt = e.timeStamp; walk((e.clientX - camX) / scale, (e.clientY - camY) / scale);
+});
+world.addEventListener('pointerover', e => { if (e.pointerType === 'touch') return; const hot = e.target.closest('.hot'); const id = hot ? hot.dataset.spot : null; if (id !== hover) { hover = id; showTip(); } });
 world.addEventListener('pointerleave', () => { hover = null; showTip(); });
 world.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.spot) { e.preventDefault(); go(e.target.dataset.spot); } });
 
@@ -240,7 +246,7 @@ const pages = {
 };
 const titles = { about: 'About Me', contact: 'Mailbox', photos: 'Photography', cats: 'Cats', clay: 'Pottery', avatar: 'Your avatar', menu: 'Kinsey Long' };
 const thumbOf = path => /photography|mycats/.test(path) ? 'images/thumbs/' + path.split('/').pop().replace(/\.\w+$/, '.jpg') : path;
-let current = '', slide = null;
+let current = '', slide = null, swiped = false;
 
 function show(title, html, wide = false) {
   $('#title').textContent = title; body.innerHTML = html; modal.classList.toggle('wide', wide);
@@ -259,6 +265,10 @@ function album(i) {
   show(titles[current], `<figure><a href="${path}" target="_blank" rel="noopener"><img class="photo" src="${path}" alt="${current === 'clay' ? 'Ceramic piece' : name}"></a>${current === 'clay' ? '' : `<figcaption><strong>${name}</strong>${current === 'photos' ? `<span>${cap}</span>` : ''}</figcaption>`}</figure>` +
     `<div class="row"><button id="prev" aria-label="Previous">←</button><span>${slide + 1} / ${arr.length}</span><button id="next" aria-label="Next">→</button><button data-go="${current}">All</button>` +
     (current === 'clay' ? `<a class="btn" target="_blank" rel="noopener" href="https://www.instagram.com/clayinthebay/p/${cap}/">${icon.gram}Original post</a>` : '') + '</div>', true);
+  let sx = null; const pic = $('.photo');
+  pic.onpointerdown = e => { sx = e.clientX; };
+  pic.onpointerup = pic.onpointercancel = e => { const d = e.clientX - sx; if (sx !== null && e.type === 'pointerup' && Math.abs(d) > 40) { swiped = true; album(slide + (d < 0 ? 1 : -1)); } sx = null; };
+  pic.parentNode.onclick = e => { if (swiped) { e.preventDefault(); swiped = false; } };
   $('#prev').onclick = () => { album(slide - 1); $('#prev').focus(); }; $('#next').onclick = () => { album(slide + 1); $('#next').focus(); };
 }
 
@@ -296,7 +306,8 @@ function openPanel(id) {
   if (id === 'avatar') customize();
   else if (albums[id]) board(id);
   else if (id === 'menu') show(titles.menu, '<div class="grid">' + ['about', 'photos', 'cats', 'clay', 'mail'].map(k => `<button data-walk="${k}">${SPOTS[k].menu}</button>`).join('') + '</div>' +
-    `<p class="help">Click or tap anywhere to walk, and click any glowing object to use it. On a keyboard, move with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys and press <kbd>E</kbd> next to something.</p>`);
+    (coarse ? '<p class="help">Tap anywhere to walk, or hold and drag to lead the way. Tap an object to use it.</p>'
+      : '<p class="help">Click or tap anywhere to walk, and click any glowing object to use it. On a keyboard, move with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys and press <kbd>E</kbd> next to something.</p>'));
   else show(titles[id], pages[id]());
 }
 body.onclick = e => {
